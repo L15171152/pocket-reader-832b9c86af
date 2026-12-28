@@ -50,17 +50,25 @@ THE SOFTWARE.
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(m[1]));
  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!=='f9ffd293f77f6d832414720b97a1edd2045a538c02783e85dea27ccd5cdb1e7d')return invalid();
  const getBytes=v=>Uint8Array.from(atob(v.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
- const controller=new AbortController(),abort=setTimeout(()=>controller.abort(),35000);
  let file;
+ for(let attempt=0;attempt<3;attempt++){
+ const controller=new AbortController(),abort=setTimeout(()=>controller.abort(),attempt===0?16000:25000);
  try{
   const result=await fetch('https://api.github.com/gists/'+m[1]+'?v='+Date.now(),{cache:'no-store',referrerPolicy:'no-referrer',credentials:'omit',signal:controller.signal});
   if(result.status===404||result.status===410)return notice('分享已停止','这个链接已失效，请联系分享人。');
+  if(result.status===403||result.status===429)return notice('暂时无法加载','请稍后重试，或切换到手机网络后重新打开。',true);
   if(!result.ok)throw Error();
   file=(await result.json()).files?.['bundle.txt'];
   if(!file||file.content==='closed')return notice('分享已停止','这个链接已失效，请联系分享人。');
   if(file.truncated)throw Error();
- }catch{return notice('连接暂时不可用','请切换网络后重试，或从微信右上角选择「在浏览器打开」。',true)}
+  break;
+ }catch{
+  if(attempt===2)return notice('连接暂时不可用','请切换网络后重试，或从微信右上角选择「在浏览器打开」。',true);
+  p.textContent='连接较慢，正在重新加载…';
+  await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));
+ }
  finally{clearTimeout(abort)}
+ }
  let html;
  try{
   const key=await crypto.subtle.importKey('raw',getBytes(m[2]),'AES-GCM',false,['decrypt']);
